@@ -1,6 +1,7 @@
 import logging
+from collections.abc import Iterator
 from threading import Lock
-from typing import Union
+from typing import Any, Union
 from urllib.parse import urlsplit
 
 import dlt
@@ -9,6 +10,7 @@ from dlt.sources.helpers.rest_client.paginators import PageNumberPaginator
 
 from .auth import JamfClientCredentials, JamfPasswordCredentials
 from .main import app
+from .saml_metadata import MetadataOrigin, enrich_sso_metadata, parse_allowed_origins
 from .models.cloudldap import (
     CloudGroupResponse,
     CloudGroupTest,
@@ -19,6 +21,11 @@ from .models.cloudldap import (
 )
 from .models import (
     SSO,
+    SAMLAccountResolutionField,
+    SAMLAccountResolutionRule,
+    SAMLAssertionConsumerService,
+    SAMLIssuer,
+    SAMLServiceProvider,
     Account,
     ApiIntegration,
     ApiRole,
@@ -53,10 +60,14 @@ class SourceContext:
         client: RESTClient | JamfTransport,
         tenant_id: str | None = None,
         nodes_only: bool = False,
+        base_url: str = "",
+        allowed_idp_origins: frozenset[MetadataOrigin] = frozenset(),
     ):
         self._client = client
         self.tenant_id = tenant_id
         self.nodes_only = nodes_only
+        self.base_url = base_url
+        self.allowed_idp_origins = allowed_idp_origins
         self._cloud_snapshot: CloudIntegrationSnapshot | None = None
         self._cloud_error: Exception | None = None
         self._cloud_lock = Lock()
@@ -456,7 +467,67 @@ def sso(ctx: SourceContext):
         dict: The JAMF SSO settings.
     """
     response = ctx.get_json("/api/v3/sso")
-    yield response
+    yield enrich_sso_metadata(response, ctx.base_url, ctx.allowed_idp_origins)
+
+
+@app.transformer(
+    name="saml_service_provider",
+    data_from=sso,
+    parallelized=True,
+    columns=SAMLServiceProvider,
+)
+def saml_service_provider(sso_config: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    """DLT transformer, forwards the SSO record to the SAML service provider asset."""
+    yield sso_config
+
+
+@app.transformer(
+    name="saml_account_resolution_rule",
+    data_from=sso,
+    parallelized=True,
+    columns=SAMLAccountResolutionRule,
+)
+def saml_account_resolution_rule(
+    sso_config: dict[str, Any],
+) -> Iterator[dict[str, Any]]:
+    """DLT transformer, forwards the SSO record to the account resolution rule asset."""
+    yield sso_config
+
+
+@app.transformer(
+    name="saml_account_resolution_field",
+    data_from=sso,
+    parallelized=True,
+    columns=SAMLAccountResolutionField,
+)
+def saml_account_resolution_field(
+    sso_config: dict[str, Any],
+) -> Iterator[dict[str, Any]]:
+    """DLT transformer, forwards the SSO record to the account resolution field asset."""
+    yield sso_config
+
+
+@app.transformer(
+    name="saml_issuer", data_from=sso, parallelized=True, columns=SAMLIssuer
+)
+def saml_issuer(sso_config: dict[str, Any]) -> Iterator[dict[str, Any]]:
+    """DLT transformer, forwards the SSO record to the SAML issuer asset."""
+    yield sso_config
+
+
+@app.transformer(
+    name="saml_assertion_consumer_service",
+    data_from=sso,
+    parallelized=True,
+    columns=SAMLAssertionConsumerService,
+)
+def saml_assertion_consumer_service(
+    sso_config: dict[str, Any],
+) -> Iterator[dict[str, Any]]:
+    """DLT transformer, forwards the SSO record once for each ACS endpoint in the SP metadata."""
+    sp_metadata = (sso_config.get("samlMetadata") or {}).get("sp") or {}
+    for endpoint in sp_metadata.get("assertionConsumerServices", []):
+        yield {**sso_config, "samlAcs": endpoint}
 
 
 @app.resource(name="computers", parallelized=True, columns=Computer)
@@ -609,12 +680,16 @@ def source(
         JamfPasswordCredentials, JamfClientCredentials
     ] = dlt.secrets.value,
     nodes_only: bool = False,
+    saml_metadata_allowed_origins: str | None = dlt.config.value,
 ):
     """DLT source, defines JAMF collection resources and transformers.
 
     Args:
         credentials (JamfPasswordCredentials | JamfClientCredentials): The JAMF credentials configuration
         nodes_only: Skip enrichment used exclusively by graph edges.
+        saml_metadata_allowed_origins (str | None): Comma-separated HTTPS origins that may
+            serve the IdP metadata, set with SOURCES__JAMF__SAML_METADATA_ALLOWED_ORIGINS.
+            Without it, only the Jamf origin may serve metadata.
 
     Returns:
         (tuple[users, user_details, sites, scripts, script_details, policy_details, policies, computers, computerextensionattributes, api_roles, api_integrations, accounts, account_details, account_groups, account_group_details]): A tuple of DLT resources/transformers registered for the JAMF source.
@@ -625,6 +700,8 @@ def source(
         tenant_id=urlsplit(credentials.host).hostname,
         nodes_only=nodes_only,
         client=JamfTransport(credentials),
+        base_url=credentials.host,
+        allowed_idp_origins=parse_allowed_origins(saml_metadata_allowed_origins),
     )
 
     users_resource = users(ctx)
@@ -632,6 +709,7 @@ def source(
     scripts_resource = scripts(ctx)
     accounts_resource = accounts(ctx)
     groups_resource = account_groups(ctx)
+    sso_resource = sso(ctx)
 
     return (
         users_resource | user_details(ctx),
@@ -646,6 +724,11 @@ def source(
         api_roles(ctx),
         cloud_integrations(ctx),
         cloud_integration_details(ctx),
-        sso(ctx),
+        sso_resource,
+        sso_resource | saml_service_provider(),
+        sso_resource | saml_account_resolution_rule(),
+        sso_resource | saml_account_resolution_field(),
+        sso_resource | saml_issuer(),
+        sso_resource | saml_assertion_consumer_service(),
         tenant(credentials.host),
     )
