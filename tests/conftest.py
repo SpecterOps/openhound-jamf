@@ -269,6 +269,24 @@ def mock_jamf_api() -> Any:
 
 @pytest.fixture
 def mock_dlt_requests(monkeypatch, mock_jamf_api):
+    import asyncio
+
+    from httpx import ASGITransport, AsyncClient, Response as HttpxResponse
+
+    async def request_mock_api(
+        method: str,
+        path: str,
+        headers: dict[str, str],
+        content: str | bytes | None,
+    ) -> HttpxResponse:
+        transport = ASGITransport(app=mock_jamf_api.app)
+        async with AsyncClient(
+            transport=transport, base_url="https://jamf.test"
+        ) as client:
+            return await client.request(
+                method=method, url=path, headers=headers, content=content
+            )
+
     def mock_send(self, request: PreparedRequest, **kwargs: Any) -> Response:
         state = mock_jamf_api.app.state
         state.request_log.append(request)
@@ -279,11 +297,15 @@ def mock_dlt_requests(monkeypatch, mock_jamf_api):
 
         response = state.request_override(request) if state.request_override else None
         if response is None:
-            response = mock_jamf_api.request(
-                method=request.method,
-                url=path,
-                headers=dict(request.headers),
-                content=request.body,
+            # DLT calls this bridge from worker threads; an async ASGI transport
+            # avoids routing concurrent requests through TestClient's shared AnyIO portal.
+            response = asyncio.run(
+                request_mock_api(
+                    method=request.method,
+                    path=path,
+                    headers=dict(request.headers),
+                    content=request.body,
+                )
             )
         requests_response = Response()
         requests_response.status_code = response.status_code

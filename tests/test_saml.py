@@ -205,6 +205,14 @@ def test_converted_graph_is_conformant(
         assert_conformant({"graph": {"nodes": nodes, "edges": edges}}, producer=SAML)
         == []
     )
+    provider = next(n for n in nodes if "SAML_ServiceProvider" in n["kinds"])
+    assert provider["properties"]["entity_id"] == "https://jamf.test/saml/metadata"
+    assert "jamf_entity_id" not in provider["properties"]
+    account_edge = next(e for e in edges if e["kind"] == "SAML_HasAccount")
+    account_properties = account_edge["properties"]
+    expected_source_field = "email" if mapping == "EMAIL" else "name"
+    assert account_properties["source_field"] == expected_source_field
+    assert "jamf_mapping_attribute" not in account_properties
     # Only the library's kinds are on SAML nodes, and every native node keeps `jamf`.
     saml = [n for n in nodes if n["kinds"][0].startswith("SAML_")]
     assert all(n["kinds"] == [n["kinds"][0], "SAML"] for n in saml)

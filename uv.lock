@@ -123,12 +123,40 @@ wheels = [
 ]
 
 [[package]]
-name = "certifi"
-version = "2026.10.19"
+name = "boto3"
+version = "1.45.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/a6/bd/1436c50cc46699de0230fbaacc1d1de7bfec413176099949e9d5112e88f2/certifi-2026.10.19.tar.gz", hash = "sha256:035c1e85572b141bf1c3a3eff0e33a8eb74917522f2559075ff8d2fea780a1ae", size = 137598, upload-time = "2026-10-20T02:24:16.604Z" }
+dependencies = [
+    { name = "botocore" },
+    { name = "jmespath" },
+    { name = "s3transfer" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/86/3a/01236650b243af864290ae8091ed45e2642929c65cfc67575f0032fa9070/boto3-1.45.1.tar.gz", hash = "sha256:ce56e9005d56212cfc99b19a19c762d4bf21cf2a282db3a9762d10acf3e2ea2c", size = 114002, upload-time = "2026-12-15T20:28:43.639Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/c4/51/29046e48f693c54e5b7412216d447a1d8362c9653148d98c02cdf65fa733/certifi-2026.10.19-py3-none-any.whl", hash = "sha256:42d35340cc5b9ba78e818ddbff0c5b1c2b779de448a340fd1b989f5fa8670e1b", size = 136464, upload-time = "2026-10-20T02:24:15.072Z" },
+    { url = "https://files.pythonhosted.org/packages/57/4f/08ea355686fc41c6ddda144a28d85162403f546360c5aa1db8e0941fa41e/boto3-1.45.1-py3-none-any.whl", hash = "sha256:d8fbe5594a579a03c796b0639ee73186c625c7ed631b157294fce5aa7c1d5bc7", size = 140974, upload-time = "2026-12-15T20:28:42.123Z" },
+]
+
+[[package]]
+name = "botocore"
+version = "1.45.1"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "jmespath" },
+    { name = "python-dateutil" },
+    { name = "urllib3" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/b6/d8/bb74f2fc6e5b9797a7b9b5eea5da5a7576a580abef160d410ea467fd61d7/botocore-1.45.1.tar.gz", hash = "sha256:f05c00d52dd393d1c7bebb7426c8ef27d2aed1136b31038600ec52eefdccdae4", size = 17969462, upload-time = "2026-12-15T20:28:38.912Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/37/02/88c7694ad5294031d838eccd76435e02fee730db8feb09368a00600d7b9e/botocore-1.45.1-py3-none-any.whl", hash = "sha256:d833853ec5bf8d2385d2dd5e322082503471c3061e3111bbb610cd42e6f041f8", size = 17661875, upload-time = "2026-12-15T20:28:35.882Z" },
+]
+
+[[package]]
+name = "certifi"
+version = "2026.11.20"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/51/33/4cd27639502f010084bcef7a2036391dd637439901341ce1a530f36f6e51/certifi-2026.11.20.tar.gz", hash = "sha256:af1cb240a8133f105aa52684a3a3258339d7f2fd0bd4e2812698ff5cf5588c4e", size = 128901, upload-time = "2026-11-20T23:37:49.522Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/6d/39/5eec3296860b94ac20bb8ed807725b88f6adfab3f343df592afd975f5f86/certifi-2026.11.20-py3-none-any.whl", hash = "sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f", size = 127913, upload-time = "2026-11-20T23:37:48.117Z" },
 ]
 
 [[package]]
@@ -547,6 +575,15 @@ wheels = [
 ]
 
 [[package]]
+name = "jmespath"
+version = "1.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/d3/59/322338183ecda247fb5d1763a6cbe46eff7222eaeebafd9fa65d4bf5cb11/jmespath-1.1.0.tar.gz", hash = "sha256:472c87d80f36026ae83c6ddd0f1d05d4e510134ed462851fd5f754c8c3cbb88d", size = 27377, upload-time = "2026-01-22T16:35:26.279Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/14/2f/967ba146e6d58cf6a652da73885f52fc68001525b4197effc174321d70b4/jmespath-1.1.0-py3-none-any.whl", hash = "sha256:a5663118de4908c91729bea0acadca56526eb2698e83de10cd116ae0f4e97c64", size = 20419, upload-time = "2026-01-22T16:35:24.919Z" },
+]
+
+[[package]]
 name = "jsonpath-ng"
 version = "1.7.0"
 source = { registry = "https://pypi.org/simple" }
@@ -841,13 +878,17 @@ wheels = [
 
 [[package]]
 name = "openhound"
-version = "0.4.2"
+version = "0.5.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "alive-progress" },
+    { name = "boto3" },
+    { name = "certifi" },
     { name = "cookiecutter" },
     { name = "dlt" },
     { name = "duckdb" },
+    { name = "filelock" },
+    { name = "gitpython" },
     { name = "griffe" },
     { name = "griffe-fieldz" },
     { name = "jinja2" },
@@ -855,13 +896,15 @@ dependencies = [
     { name = "psutil" },
     { name = "pydantic" },
     { name = "pydantic-extra-types" },
+    { name = "setuptools" },
     { name = "tqdm" },
     { name = "typer" },
     { name = "types-requests" },
+    { name = "urllib3" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/dc/84/aa3002c0f319eff014a51984c1db12df3dfd7a0ebf6313d41e76d649bc40/openhound-0.4.2.tar.gz", hash = "sha256:f7a2e32e832ec002f6b23a3cb2b23282418b52e2b31b8d26af0f909fd25da576", size = 3581207, upload-time = "2026-10-16T21:45:39.155Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/6a/b7/b5dd1a70ba00211386f680dcc7a3351ea57956a52233d18179316a5623ea/openhound-0.5.1.tar.gz", hash = "sha256:ccafab3e100ea5e7b911f0619f15f86f06518922e955ee9239683b1249b0905f", size = 3667069, upload-time = "2026-11-10T19:38:48.127Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/a2/28/af800ccfcbbc15342811dd9bb15ad2e2ca8bd8c494c8346a628aaceebe88/openhound-0.4.2-py3-none-any.whl", hash = "sha256:fd561a7c4b28ffea8921c9d52d718c3789e1a6d375ff292523503ba1eb0bb306", size = 74621, upload-time = "2026-10-16T21:45:37.657Z" },
+    { url = "https://files.pythonhosted.org/packages/34/99/c05a807320c237bab8579d32022b3f8beacc57a72eca23901258a8d92788/openhound-0.5.1-py3-none-any.whl", hash = "sha256:781919adbf3d34da4ee7f77f91481004efd7680f74cdfa25789fffa4ac51ea3c", size = 104080, upload-time = "2026-11-10T19:38:46.482Z" },
 ]
 
 [[package]]
@@ -887,15 +930,15 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "openhound-saml-producer", specifier = "==0.4.6rc5" }]
+requires-dist = [{ name = "openhound-saml-producer", specifier = "==0.5.0rc1" }]
 
 [package.metadata.requires-dev]
-container = [{ name = "openhound", specifier = ">=0.4.2,<0.5" }]
+container = [{ name = "openhound", specifier = ">=0.5.1" }]
 dev = [
     { name = "fastapi", specifier = ">=0.115.0" },
     { name = "httpx", specifier = ">=0.27.0" },
     { name = "mypy", specifier = ">=1.19.1" },
-    { name = "openhound", specifier = ">=0.4.2,<0.5" },
+    { name = "openhound", specifier = ">=0.5.1" },
     { name = "pre-commit", specifier = ">=4.5.1" },
     { name = "pytest", specifier = ">=9.0.1" },
     { name = "ruff", specifier = ">=0.15.5" },
@@ -904,14 +947,14 @@ dev = [
 
 [[package]]
 name = "openhound-saml-producer"
-version = "0.4.6rc5"
+version = "0.5.0rc1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "openhound" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/75/ca/9237dabf429092f1a9d4949d61401baf9075949db568eed54c48e41978dc/openhound_saml_producer-0.4.6rc5.tar.gz", hash = "sha256:7b6c0376b629190ab9a66c3d7b35b57256459965893fc4cc951145f94043886d", size = 111746, upload-time = "2026-11-20T17:10:18.867Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/90/d7/0a2e58044b13811b8bc8fdf6065ceae4878200d560b7f5b416c63fcd27b2/openhound_saml_producer-0.5.0rc1.tar.gz", hash = "sha256:db175f01f6783ec7f5005529c645463077eebd4127d249c8c755bee7618f5b85", size = 137154, upload-time = "2026-12-04T02:50:15.583Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/fb/40/02053b038395bd89438b99b9d456a85eb2579a7831b0b22e8fb6f81fb070/openhound_saml_producer-0.4.6rc5-py3-none-any.whl", hash = "sha256:6368f410f5d58de9492fcb3d13dcf8a29f47b21657e4a13838ccbaff958610b3", size = 100067, upload-time = "2026-11-20T17:10:17.823Z" },
+    { url = "https://files.pythonhosted.org/packages/81/bc/f5c8cf449ae7fc199217900dd9f07bd6a9d21b2017ec25b22ec457d98226/openhound_saml_producer-0.5.0rc1-py3-none-any.whl", hash = "sha256:9ddb8d7a18c9414be79c2576f1520138fe2ab1c801be946eba4c0ccd719ee030", size = 117588, upload-time = "2026-12-04T02:50:14.471Z" },
 ]
 
 [[package]]
@@ -1389,6 +1432,18 @@ wheels = [
 ]
 
 [[package]]
+name = "s3transfer"
+version = "0.19.4"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "botocore" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/0d/61/1ae30166dbcdff16c5ede52db0c896a911f2ca8becd8efa5cce3fd283887/s3transfer-0.19.4.tar.gz", hash = "sha256:5a95b3b2406d40a141aaecc970015a4121fa7a34f6645284066cae069d1fa0e3", size = 182806, upload-time = "2026-12-14T20:33:51.098Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/8a/ed/8594f59638e7c96391c6faa86ed7ff69c08ee18cc384af3cfcb374b711ab/s3transfer-0.19.4-py3-none-any.whl", hash = "sha256:9c2dbe1969cf080cbe1da01a99e96875c790dd4c98cfcc87b6f78a88b7b1d34b", size = 97176, upload-time = "2026-12-14T20:33:50.004Z" },
+]
+
+[[package]]
 name = "semver"
 version = "3.1.3"
 source = { registry = "https://pypi.org/simple" }
@@ -1399,11 +1454,11 @@ wheels = [
 
 [[package]]
 name = "setuptools"
-version = "84.1.0"
+version = "84.2.1"
 source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/73/eb/7e5f628ee2eb168fecbf8026de7856b2543d6d609cc85f086b9a91ac93d6/setuptools-84.1.0.tar.gz", hash = "sha256:23657205b63d4d31395ab917815247f694aafad28cd21316bf5fd45a51048ea0", size = 1171783, upload-time = "2026-10-19T20:11:43.489Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/70/b3/c19426f783614d625699a4b247faf628ea9ab1db228674491767b417f9e1/setuptools-84.2.1.tar.gz", hash = "sha256:3ff8b3b5492a0aa66960f4419365a86b84e013070d4313e4d4a6894f5d64d6bc", size = 1230289, upload-time = "2026-10-20T19:01:37.742Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/18/02/b4bbb90f8f29e334898ff45c6d9b1fffaa6f378017052b3023a06262b5f7/setuptools-84.1.0-py3-none-any.whl", hash = "sha256:5231689c6ac8156cd155cfb98c3fd6fb252c3e7e9bd3d78b64d3c55f132624c9", size = 819380, upload-time = "2026-10-19T20:11:41.684Z" },
+    { url = "https://files.pythonhosted.org/packages/ef/55/6dc6d6bb953bdfc52519a0059592c52b6e3b8ad51cf8256dffceb55b0610/setuptools-84.2.1-py3-none-any.whl", hash = "sha256:ca140b45d5325a9478f880e351484f62fef15f336462e449ca0c03c873d589c2", size = 876263, upload-time = "2026-10-20T19:01:35.678Z" },
 ]
 
 [[package]]
