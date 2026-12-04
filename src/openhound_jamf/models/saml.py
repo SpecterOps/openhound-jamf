@@ -192,11 +192,10 @@ class SAMLSSOBase(JAMFAsset):
                             str(account["id"]), nk.ACCOUNT, self.tenant_id
                         ),
                     ),
-                    native_object_id=str(account["id"]),
-                    native_object_name=account["name"],
                     match_values=[value],
                     email_match_values=[value] if is_email else [],
                     account_state=_account_state(account),
+                    source_field=attribute,
                     fields=[]
                     if is_email
                     else [
@@ -206,7 +205,6 @@ class SAMLSSOBase(JAMFAsset):
                             canonical_match_values=[value],
                         )
                     ],
-                    extras={"jamf_mapping_attribute": attribute},
                 )
             )
         return facts
@@ -236,9 +234,9 @@ class SAMLSSOBase(JAMFAsset):
             native_object_id=self._native_sso_id,
             name=f"Jamf SAML SP {self.tenant_id}",
             enabled=self.sso_enabled,
+            entity_id=sp_entity_id,
             rules=[rule] if rule else [],
             extras={
-                "jamf_entity_id": sp_entity_id,
                 "jamf_metadata_errors": self._metadata_errors,
             },
         )
