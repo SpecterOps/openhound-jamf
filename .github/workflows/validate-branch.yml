@@ -20,7 +20,7 @@ jobs:
           BRANCH_NAME="${{ github.head_ref }}"
           echo "Source branch: $BRANCH_NAME"
 
-          if [[ "$BRANCH_NAME" =~ ^(fix|patch|chore|feature|minor|major|dependabot)\/[A-Za-z0-9._-]+$ ]]; then
+          if [[ "$BRANCH_NAME" =~ ^(fix|patch|chore|feature|minor|major|dependabot(/[A-Za-z0-9._-]+)?)\/[A-Za-z0-9._-]+$ ]]; then
             echo "Branch name is valid"
           else
             echo "Invalid branch name!"
