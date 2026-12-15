@@ -281,3 +281,202 @@ def test_transport_retry_does_not_repeat_token_recovery_for_same_request():
         "Bearer renewed",
     ]
     assert credentials.issue_token.call_count == 2
+
+
+@pytest.mark.parametrize(
+    "expiry",
+    [None, True, "-1", "nan", "inf", "invalid"],
+    ids=["missing", "boolean", "negative", "nan", "infinity", "malformed"],
+)
+def test_client_credentials_keep_token_when_expiry_is_unknown(monkeypatch, expiry):
+    credentials = auth_module.JamfClientCredentials(
+        host="https://jamf.test/", client_id="test-id", client_secret="test-secret"
+    )
+    post = Mock()
+    payload = {"access_token": "issued"}
+    if expiry is not None:
+        payload["expires_in"] = expiry
+    post.return_value.json.return_value = payload
+    monkeypatch.setattr(auth_module.requests, "post", post)
+
+    assert credentials.issue_token() == IssuedToken("issued", None)
+    post.assert_called_once_with(
+        "https://jamf.test/api/v1/oauth/token",
+        data={
+            "grant_type": "client_credentials",
+            "client_id": "test-id",
+            "client_secret": "test-secret",
+        },
+        timeout=(5, 10),
+    )
+
+
+@pytest.mark.parametrize("expiry", [None, "not-a-date", "2030-01-01T00:02:00"])
+def test_password_credentials_require_timezone_to_infer_expiry(monkeypatch, expiry):
+    credentials = auth_module.JamfPasswordCredentials(
+        host="https://jamf.test/", username="test-user", password="test-password"
+    )
+    post = Mock()
+    post.return_value.json.return_value = {"token": "issued", "expires": expiry}
+    monkeypatch.setattr(auth_module.requests, "post", post)
+
+    assert credentials.issue_token() == IssuedToken("issued", None)
+    post.assert_called_once_with(
+        "https://jamf.test/api/v1/auth/token",
+        auth=("test-user", "test-password"),
+        timeout=(5, 10),
+    )
+
+
+def test_short_lived_token_renews_at_half_its_lifetime():
+    now = 0.0
+    credentials = Mock()
+    credentials.issue_token.side_effect = [
+        IssuedToken("short-lived", 4.0),
+        IssuedToken("replacement", 20.0),
+    ]
+    auth = JamfAuth(credentials, clock=lambda: now)
+    initial = auth.get_token()
+
+    now = 1.999
+    assert auth.get_token() is initial
+    credentials.issue_token.assert_called_once_with()
+
+    now = 2.0
+    assert auth.get_token().value == "replacement"
+    assert credentials.issue_token.call_count == 2
+
+
+@pytest.mark.parametrize(
+    ("issued", "message"),
+    [
+        (IssuedToken("  ", None), "empty or invalid bearer token"),
+        (IssuedToken("expired", 10.0), "expired bearer token"),
+    ],
+    ids=["blank", "expires-now"],
+)
+def test_initial_issuance_rejects_unusable_token(issued, message):
+    credentials = Mock()
+    credentials.issue_token.return_value = issued
+    auth = JamfAuth(credentials, clock=lambda: 10.0)
+
+    with pytest.raises(TokenRenewalError, match=message):
+        auth.get_token()
+
+
+def test_failed_401_renewal_does_not_reuse_rejected_token():
+    now = 0.0
+    failure = RuntimeError("token service unavailable")
+    credentials = Mock()
+    credentials.issue_token.side_effect = [
+        IssuedToken("rejected", 100.0),
+        failure,
+        IssuedToken("recovered", 100.0),
+    ]
+    auth = JamfAuth(credentials, clock=lambda: now)
+    rejected = auth.get_token()
+
+    with pytest.raises(RuntimeError, match="token service unavailable"):
+        auth.refresh_after_401(rejected, invalid_token=True)
+
+    now = 4.999
+    with pytest.raises(
+        TokenRenewalError, match="Recent Jamf token issuance failed"
+    ) as error:
+        auth.get_token()
+    assert error.value.__cause__ is failure
+    assert credentials.issue_token.call_count == 2
+
+    now = 5.0
+    assert auth.get_token().value == "recovered"
+    assert credentials.issue_token.call_count == 3
+
+
+@pytest.mark.parametrize(
+    ("method", "path", "stream"),
+    [
+        ("POST", "/api/v1/cloud-idp/1/test-user-extra", False),
+        ("DELETE", "/JSSResource/users/id/1", False),
+        ("POST", "/api/v1/cloud-idp/1/test-group", True),
+    ],
+    ids=["unrecognized-search", "write-method", "streamed-search"],
+)
+def test_401_does_not_replay_ineligible_requests(method, path, stream):
+    credentials = Mock()
+    credentials.issue_token.return_value = IssuedToken("initial", None)
+    delegate = Mock()
+    delegate.send.side_effect = lambda request: _response(
+        request, 401, **{"WWW-Authenticate": 'Bearer error="invalid_token"'}
+    )
+    adapter = JamfTokenAdapter(delegate, JamfAuth(credentials), "https://jamf.test")
+    request = Request(
+        method, f"https://jamf.test{path}", data=iter([b"body"]) if stream else None
+    ).prepare()
+
+    response = adapter.send(request)
+
+    assert response.status_code == 401
+    assert response.request.headers["Authorization"] == "Bearer initial"
+    assert delegate.send.call_count == 1
+    credentials.issue_token.assert_called_once_with()
+
+
+@pytest.mark.parametrize(
+    "path", ["/jamf-other/users", "/jamf/api/v1/auth/token", "/jamf/api/v1/oauth/token"]
+)
+def test_adapter_leaves_requests_outside_collection_scope_untouched(path):
+    credentials = Mock()
+    delegate = Mock()
+    rejected = Mock(status_code=401)
+    delegate.send.return_value = rejected
+    adapter = JamfTokenAdapter(
+        delegate, JamfAuth(credentials), "https://jamf.test/jamf/"
+    )
+    request = Request("GET", f"https://jamf.test{path}").prepare()
+
+    assert adapter.send(request) is rejected
+    delegate.send.assert_called_once_with(request)
+    assert "Authorization" not in request.headers
+    credentials.issue_token.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("challenge", "expected_tokens"),
+    [
+        (
+            'Basic realm="legacy, internal", bEaReR realm="jamf", ERROR="insufficient_scope"',
+            ["Bearer initial"],
+        ),
+        (
+            'Bearer realm="jamf", Basic realm="legacy", error="insufficient_scope"',
+            ["Bearer initial", "Bearer renewed"],
+        ),
+    ],
+    ids=["bearer-scope-denied", "basic-error-does-not-apply-to-bearer"],
+)
+def test_transport_applies_scope_error_only_to_bearer_challenge(
+    challenge, expected_tokens
+):
+    credentials = Mock()
+    credentials.issue_token.side_effect = [
+        IssuedToken("initial", None),
+        IssuedToken("renewed", None),
+    ]
+    delegate = Mock()
+
+    def send(request):
+        if request.headers["Authorization"] == "Bearer initial":
+            return _response(request, 401, **{"WWW-Authenticate": challenge})
+        return _response(request, 200)
+
+    delegate.send.side_effect = send
+    adapter = JamfTokenAdapter(delegate, JamfAuth(credentials), "https://jamf.test")
+    request = Request("HEAD", "https://jamf.test:443/JSSResource/users").prepare()
+
+    response = adapter.send(request)
+
+    assert response.status_code == (200 if len(expected_tokens) == 2 else 401)
+    assert [
+        call.args[0].headers["Authorization"] for call in delegate.send.call_args_list
+    ] == expected_tokens
+    assert credentials.issue_token.call_count == len(expected_tokens)
