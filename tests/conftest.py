@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -8,7 +9,7 @@ from urllib.parse import parse_qs, urlsplit
 import pytest
 from fastapi import Request
 from requests import PreparedRequest, Response
-from requests.hooks import dispatch_hook
+from requests.adapters import HTTPAdapter
 from requests.structures import CaseInsensitiveDict
 
 TEST_DATA_DIR = Path(__file__).parent / "test_data"
@@ -40,6 +41,9 @@ def mock_jamf_api() -> Any:
 
     app = FastAPI()
     app.state.calls = []
+    app.state.request_log = []
+    app.state.request_override = None
+    app.state.include_token_expiry = True
     app.state.cloud_idp_pages = [
         {
             "totalCount": 2,
@@ -118,7 +122,10 @@ def mock_jamf_api() -> Any:
     @app.post("/api/v1/auth/token")
     async def auth_token():
         app.state.calls.append("auth_token")
-        return {"token": "test-token"}
+        payload = {"token": f"test-token-{app.state.calls.count('auth_token')}"}
+        if app.state.include_token_expiry:
+            payload["expires"] = (datetime.now(UTC) + timedelta(minutes=20)).isoformat()
+        return payload
 
     @app.post("/api/v1/oauth/token")
     async def oauth_token(request: Request):
@@ -131,7 +138,12 @@ def mock_jamf_api() -> Any:
         }
 
         app.state.calls.append("oauth_token")
-        return {"access_token": "test-client-token"}
+        payload = {
+            "access_token": f"test-client-token-{app.state.calls.count('oauth_token')}"
+        }
+        if app.state.include_token_expiry:
+            payload["expires_in"] = 1200
+        return payload
 
     @app.get("/JSSResource/users")
     async def users():
@@ -225,30 +237,31 @@ def mock_jamf_api() -> Any:
 
 @pytest.fixture
 def mock_dlt_requests(monkeypatch, mock_jamf_api):
-    from dlt.sources.helpers import requests as dlt_requests
-    from dlt.sources.helpers.requests.session import Session as DltSession
-
     def mock_send(self, request: PreparedRequest, **kwargs: Any) -> Response:
+        state = mock_jamf_api.app.state
+        state.request_log.append(request)
         parsed = urlsplit(request.url)
         path = parsed.path
         if parsed.query:
             path = f"{path}?{parsed.query}"
 
-        response = mock_jamf_api.request(
-            method=request.method,
-            url=path,
-            headers=dict(request.headers),
-            content=request.body,
-        )
+        response = state.request_override(request) if state.request_override else None
+        if response is None:
+            response = mock_jamf_api.request(
+                method=request.method,
+                url=path,
+                headers=dict(request.headers),
+                content=request.body,
+            )
         requests_response = Response()
         requests_response.status_code = response.status_code
         requests_response._content = response.content
+        requests_response._content_consumed = True
         requests_response.headers = CaseInsensitiveDict(response.headers)
         requests_response.encoding = response.encoding or "utf-8"
         requests_response.reason = response.reason_phrase
         requests_response.url = request.url
         requests_response.request = request
-        return dispatch_hook("response", request.hooks, requests_response, **kwargs)
+        return requests_response
 
-    dlt_requests.client._local.__dict__.pop("session", None)
-    monkeypatch.setattr(DltSession, "send", mock_send)
+    monkeypatch.setattr(HTTPAdapter, "send", mock_send)

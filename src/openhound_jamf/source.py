@@ -1,17 +1,13 @@
 import logging
-from dataclasses import dataclass, field
 from threading import Lock
 from typing import Union
 from urllib.parse import urlsplit
 
 import dlt
 from dlt.sources.helpers.rest_client.client import RESTClient
-from dlt.sources.helpers.rest_client.paginators import (
-    PageNumberPaginator,
-    SinglePagePaginator,
-)
+from dlt.sources.helpers.rest_client.paginators import PageNumberPaginator
 
-from .auth import JamfAuth, JamfClientCredentials, JamfPasswordCredentials
+from .auth import JamfClientCredentials, JamfPasswordCredentials
 from .main import app
 from .models.cloudldap import (
     CloudGroupResponse,
@@ -45,20 +41,37 @@ from .models import (
     Tenant,
     User,
 )
+from .transport import JamfTransport
 
 
 logger = logging.getLogger(__name__)
 
 
-@dataclass
 class SourceContext:
-    client: RESTClient
-    tenant_id: str | None = None
-    nodes_only: bool = False
-    _cloud_snapshot: CloudIntegrationSnapshot | None = field(default=None, init=False)
-    _cloud_error: Exception | None = field(default=None, init=False)
-    _cloud_lock: Lock = field(default_factory=Lock, init=False, repr=False)
-    _unsupported_logged: set[str] = field(default_factory=set, init=False)
+    def __init__(
+        self,
+        client: RESTClient | JamfTransport,
+        tenant_id: str | None = None,
+        nodes_only: bool = False,
+    ):
+        self._client = client
+        self.tenant_id = tenant_id
+        self.nodes_only = nodes_only
+        self._cloud_snapshot: CloudIntegrationSnapshot | None = None
+        self._cloud_error: Exception | None = None
+        self._cloud_lock = Lock()
+        self._unsupported_logged: set[str] = set()
+
+    @property
+    def client(self) -> RESTClient:
+        if isinstance(self._client, JamfTransport):
+            return self._client.client
+        return self._client
+
+    def get_json(self, path: str) -> dict:
+        response = self.client.get(path)
+        response.raise_for_status()
+        return response.json()
 
     def cloud_snapshot(self) -> CloudIntegrationSnapshot:
         # Resources run in parallel: share one complete provider snapshot per run.
@@ -248,7 +261,7 @@ def users(ctx: SourceContext):
     Yields:
         dict: The JAMF user with user ID, excluding user details.
     """
-    response = ctx.client.get("/JSSResource/users").json()
+    response = ctx.get_json("/JSSResource/users")
     for user in response["users"]:
         yield user
 
@@ -262,7 +275,7 @@ def user_details(user, ctx: SourceContext):
     Yields:
         user (User): The JAMF user including user details, parsed by the Pydantic User model.
     """
-    response = ctx.client.get(f"/JSSResource/users/id/{user['id']}").json()
+    response = ctx.get_json(f"/JSSResource/users/id/{user['id']}")
     yield response["user"]
 
 
@@ -273,7 +286,7 @@ def accounts(ctx: SourceContext):
     Yields:
         dict: The JAMF account with account ID, excluding account details.
     """
-    response = ctx.client.get("/JSSResource/accounts").json()
+    response = ctx.get_json("/JSSResource/accounts")
     for account in response["accounts"]["users"]:
         yield account
 
@@ -290,7 +303,7 @@ def account_details(user, ctx: SourceContext):
     Yields:
         account (Account): The JAMF account including account details, parsed by the Pydantic Account model.
     """
-    response = ctx.client.get(f"/JSSResource/accounts/userid/{user['id']}").json()
+    response = ctx.get_json(f"/JSSResource/accounts/userid/{user['id']}")
     account = response["account"]
     try:
         account["cloud_idp_user_tests"] = (
@@ -313,7 +326,7 @@ def account_groups(ctx: SourceContext):
     Yields:
         dict: The JAMF account group with group ID, excluding group details.
     """
-    response = ctx.client.get("/JSSResource/accounts").json()
+    response = ctx.get_json("/JSSResource/accounts")
     for account in response["accounts"]["groups"]:
         yield account
 
@@ -333,7 +346,7 @@ def account_group_details(group, ctx: SourceContext):
     Yields:
         group (Group): The JAMF account group including group details, parsed by the Pydantic Group model.
     """
-    response = ctx.client.get(f"/JSSResource/accounts/groupid/{group['id']}").json()
+    response = ctx.get_json(f"/JSSResource/accounts/groupid/{group['id']}")
     details = response["group"]
     try:
         details["cloud_idp_group_tests"] = (
@@ -356,7 +369,7 @@ def policies(ctx: SourceContext):
     Yields:
         dict: The JAMF policy with policy ID, excluding policy details.
     """
-    response = ctx.client.get("/JSSResource/policies").json()
+    response = ctx.get_json("/JSSResource/policies")
     for policy in response["policies"]:
         yield policy
 
@@ -373,7 +386,7 @@ def policy_details(policy, ctx: SourceContext):
     Yields:
         policy (Policy): The JAMF policy including policy details, parsed by the Pydantic Policy model.
     """
-    response = ctx.client.get(f"/JSSResource/policies/id/{policy['id']}").json()
+    response = ctx.get_json(f"/JSSResource/policies/id/{policy['id']}")
     policy = response["policy"]
     general = policy.pop("general")
     yield {**general, **policy}
@@ -386,7 +399,7 @@ def scripts(ctx: SourceContext):
     Yields:
         dict: The JAMF script with script ID, excluding script details.
     """
-    response = ctx.client.get("/JSSResource/scripts").json()
+    response = ctx.get_json("/JSSResource/scripts")
     for script in response["scripts"]:
         yield script
 
@@ -403,7 +416,7 @@ def script_details(script, ctx: SourceContext):
     Yields:
         script (Script): The JAMF script including script details, parsed by the Pydantic Script model.
     """
-    response = ctx.client.get(f"/JSSResource/scripts/id/{script['id']}").json()
+    response = ctx.get_json(f"/JSSResource/scripts/id/{script['id']}")
     yield response["script"]
 
 
@@ -418,7 +431,7 @@ def computerextensionattributes(ctx: SourceContext):
     Yields:
         dict: The JAMF computer extension attribute definition.
     """
-    response = ctx.client.get("/JSSResource/computerextensionattributes").json()
+    response = ctx.get_json("/JSSResource/computerextensionattributes")
     for assoc in response["computer_extension_attributes"]:
         yield assoc
 
@@ -430,7 +443,7 @@ def sites(ctx: SourceContext):
     Yields:
         site (Site): The JAMF site, parsed by the Pydantic Site model.
     """
-    response = ctx.client.get("/JSSResource/sites").json()
+    response = ctx.get_json("/JSSResource/sites")
     for site in response["sites"]:
         yield site
 
@@ -442,7 +455,7 @@ def sso(ctx: SourceContext):
     Yields:
         dict: The JAMF SSO settings.
     """
-    response = ctx.client.get("/api/v3/sso").json()
+    response = ctx.get_json("/api/v3/sso")
     yield response
 
 
@@ -611,12 +624,7 @@ def source(
     ctx = SourceContext(
         tenant_id=urlsplit(credentials.host).hostname,
         nodes_only=nodes_only,
-        client=RESTClient(
-            base_url=credentials.host,
-            headers={"accept": "application/json"},
-            auth=JamfAuth(credentials=credentials),
-            paginator=SinglePagePaginator(),
-        ),
+        client=JamfTransport(credentials),
     )
 
     users_resource = users(ctx)
