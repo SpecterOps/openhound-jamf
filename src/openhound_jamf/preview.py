@@ -3,6 +3,7 @@ from tempfile import TemporaryDirectory
 
 import dlt
 import duckdb
+from openhound.core.collect import DEFAULT_SCHEMA_CONTRACT
 from openhound.sources.resource_files.source import resource_files
 
 from openhound_jamf.lookup import JamfLookup
@@ -15,12 +16,17 @@ NODE_RESOURCES = (
     "account_group_details",
     "api_integrations",
     "computers",
+    "saml_account_resolution_field",
+    "saml_account_resolution_rule",
+    "saml_assertion_consumer_service",
+    "saml_issuer",
+    "saml_service_provider",
     "sites",
     "sso",
     "tenant",
     "user_details",
 )
-LOOKUP_RESOURCES = ("tenant", "cloud_integrations")
+LOOKUP_RESOURCES = ("account_details", "tenant", "cloud_integrations")
 
 
 class _PreviewLookup(JamfLookup):
@@ -41,6 +47,12 @@ def print_projected_nodes() -> None:
         jamf_source = source(nodes_only=True).with_resources(
             *dict.fromkeys((*NODE_RESOURCES, *LOOKUP_RESOURCES))
         )
+        # Read the models before the run: a schema contract replaces each validator.
+        node_models = {
+            resource.table_name: resource.validator.model
+            for resource in jamf_source.selected_resources.values()
+            if getattr(resource.validator, "model", None) in app.assets
+        }
         collector = dlt.pipeline(
             pipeline_name="jamf_preview_collect",
             pipelines_dir=pipelines_dir,
@@ -48,8 +60,13 @@ def print_projected_nodes() -> None:
             destination=dlt.destinations.filesystem(bucket_url=str(raw_output)),
         )
         try:
+            # The contract of the real collection keeps the fields that the SSO model
+            # does not declare, such as the SAML metadata that the SAML assets read.
             collected = collector.run(
-                jamf_source, write_disposition="replace", loader_file_format="jsonl"
+                jamf_source,
+                write_disposition="replace",
+                loader_file_format="jsonl",
+                schema_contract=DEFAULT_SCHEMA_CONTRACT,
             )
             collected.raise_on_failed_jobs()
         finally:
@@ -86,10 +103,7 @@ def print_projected_nodes() -> None:
 
         with duckdb.connect(str(lookup_file)) as connection:
             models = {
-                resource.table_name: resource.validator.model
-                for resource in jamf_source.selected_resources.values()
-                if getattr(resource.validator, "model", None) in app.assets
-                and resource.table_name in tables
+                table: model for table, model in node_models.items() if table in tables
             }
             node_ids = set()
             lookup = _PreviewLookup(connection)
