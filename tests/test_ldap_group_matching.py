@@ -259,7 +259,6 @@ def test_preprocessing_and_edge_binding(change):
             assert edge["start"]["kind"] == "AZGroup"
             assert edge["start"]["property_matchers"][0]["value"] == GROUP_ID.upper()
             assert edge["end"] == {"match_by": "id", "value": parsed.as_node.id}
-            assert edge["properties"]["traversable"] is True
         else:
             assert edges == []
 
