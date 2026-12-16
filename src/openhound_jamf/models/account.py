@@ -354,6 +354,7 @@ class Account(JAMFAsset):
                 kind=ek.AZ_MATCHED_EMAIL,
                 start=EdgePath(match_by="id", value=self._node_id),
                 end=ConditionalEdgePath(kind="AZUser", property_matchers=[match_by]),
+                properties=EdgeProperties(traversable=False),
             )
 
     @property

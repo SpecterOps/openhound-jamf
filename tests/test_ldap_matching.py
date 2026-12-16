@@ -428,4 +428,12 @@ def test_collect_preprocess_convert_offline(
     if edges:
         assert edges[0]["start"]["property_matchers"][0]["value"] == USER_ID.upper()
         assert edges[0]["properties"]["traversable"] is True
+    email_matches = [
+        edge
+        for graph in graphs
+        for edge in graph["edges"]
+        if edge["kind"] == "jamf_AZMatchedEmail"
+    ]
+    assert len(email_matches) == 1
+    assert email_matches[0]["properties"]["traversable"] is False
     assert mock_jamf_api.app.state.calls == calls_before_convert

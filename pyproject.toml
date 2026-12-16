@@ -22,12 +22,16 @@ local_scheme = "no-local-version"
 [tool.hatch.build.targets.wheel.force-include]
 "extension.yaml" = "openhound_jamf/extension.yaml"
 
+[tool.uv]
+ # Exclude orjson, pulled in by meteorjson[orjson]
+ exclude-dependencies = ["orjson"]
+
 [dependency-groups]
-container = ["openhound>=0.4.2,<0.5"]
+container = ["openhound>=0.6.2"]
 dev = [
     "fastapi>=0.115.0",
     "httpx>=0.27.0",
-    "openhound>=0.4.2,<0.5",
+    "openhound>=0.6.2",
     "pre-commit>=4.5.1",
     "pytest>=9.0.1",
     "ruff>=0.15.5",
