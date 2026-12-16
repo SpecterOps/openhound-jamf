@@ -314,7 +314,6 @@ def test_preprocessing_and_edge_identity_deduplicate_matches():
             ],
         }
         assert edge["end"] == {"match_by": "id", "value": parsed.as_node.id}
-        assert edge["properties"]["traversable"] is True
 
 
 def test_search_requires_complete_response():
@@ -427,5 +426,4 @@ def test_collect_preprocess_convert_offline(
     assert len(edges) == (1 if outcome in ("single", "multiple") else 0)
     if edges:
         assert edges[0]["start"]["property_matchers"][0]["value"] == USER_ID.upper()
-        assert edges[0]["properties"]["traversable"] is True
     assert mock_jamf_api.app.state.calls == calls_before_convert

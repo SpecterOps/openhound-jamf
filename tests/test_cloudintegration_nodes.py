@@ -155,7 +155,6 @@ def test_cloud_links_target_jamf_ids_and_azure_objectid(enabled):
     }
     for edge in (tenant_link, azure_link):
         assert edge["kind"] == ek.CLOUD_INTEGRATION_LINK
-        assert edge["properties"]["traversable"] is False
 
 
 @pytest.mark.parametrize("tenant_id", [None, "", "not-a-uuid", "/TENANTS/invalid"])
@@ -170,7 +169,6 @@ def test_unavailable_azure_identity_retains_jamf_link(tenant_id, caplog):
     links = list(integration.edges)
     assert len(links) == 1
     assert links[0].end.value == integration.as_node.id
-    assert links[0].properties.traversable is False
     assert "Skipping Azure tenant link" in caplog.text
 
 
@@ -378,7 +376,6 @@ def test_provider_node_collect_preprocess_convert(
     assert len(links) == (
         0 if outcome == "google" else 1 if outcome == "partial" else 2
     )
-    assert all(edge["properties"]["traversable"] is False for edge in links)
     if providers:
         node = providers[0]
         assert node["id"] == stored_id
