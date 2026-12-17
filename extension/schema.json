@@ -2,7 +2,7 @@
   "schema": {
     "name": "SOJamf",
     "display_name": "Jamf Extension (by SpecterOps)",
-    "version": "v1.1.5",
+    "version": "v1.1.6",
     "namespace": "jamf"
   },
   "node_kinds": [
@@ -229,6 +229,11 @@
     {
       "name": "jamf_MatchedName",
       "description": "Represents an identity correlation where the Jamf computer user's displayname matches the Jamf account's name or displayname.",
+      "is_traversable": true
+    },
+    {
+      "name": "jamf_MatchedFullName",
+      "description": "Represents an identity correlation where the Jamf computer user's full name matches or partially matches the Jamf account's full name.",
       "is_traversable": true
     },
     {
