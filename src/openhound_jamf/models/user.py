@@ -64,6 +64,13 @@ class UserProperties(JAMFNodeProperties):
             description="The Jamf principal name or displayname attributes matched the Jamf account name.",
             traversable=True,
         ),
+        EdgeDef(
+            start=nk.USER,
+            end=nk.ACCOUNT,
+            kind=ek.MATCHED_FULL_NAME,
+            description="Represents an identity correlation where the Jamf computer user's full name matches or partially matches the Jamf account's full name.",
+            traversable=True,
+        ),
     ],
 )
 class User(JAMFAsset):
@@ -134,7 +141,20 @@ class User(JAMFAsset):
             )
 
     @property
+    def _matched_full_name_edges(self):
+        node_id = self._node_id
+        for (account_id,) in self._lookup.accounts_by_full_name(self.full_name):
+            account_node_id = JAMFNode.guid(str(account_id), nk.ACCOUNT, self.tenant_id)
+            yield Edge(
+                kind=ek.MATCHED_FULL_NAME,
+                start=EdgePath(match_by="id", value=node_id),
+                end=EdgePath(match_by="id", value=account_node_id),
+                properties=EdgeProperties(traversable=True),
+            )
+
+    @property
     def edges(self):
         yield from self._assigned_user_edges
         yield from self._matched_email_edges
         yield from self._matched_name_edges
+        yield from self._matched_full_name_edges

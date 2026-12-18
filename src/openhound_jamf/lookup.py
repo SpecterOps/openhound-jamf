@@ -94,6 +94,30 @@ class JamfLookup(LookupManager):
         )
 
     @lru_cache
+    def accounts_by_full_name(self, full_name: str) -> list[tuple[int]]:
+        """Find accounts with the same full name or a space-delimited suffix on either name."""
+        if not full_name.strip():
+            return []
+
+        # Apply the same whitespace test to account names as str.strip() does above.
+        return self._find_all_objects(
+            rf"""
+            WITH computer_user(full_name) AS (VALUES (?))
+            SELECT DISTINCT a.id
+            FROM {self.schema}.account_details AS a
+            CROSS JOIN computer_user AS u
+            WHERE regexp_matches(a.full_name, '[^[:space:]\p{{Z}}\x85\x1c-\x1f]')
+              AND (
+                  a.full_name = u.full_name
+                  OR starts_with(a.full_name, u.full_name || ' ')
+                  OR starts_with(u.full_name, a.full_name || ' ')
+              )
+            ORDER BY a.id
+            """,
+            [full_name],
+        )
+
+    @lru_cache
     def clients_exist(self):
         return self._find_single_object(
             f"SELECT id FROM {self.schema}.api_integrations LIMIT 1"

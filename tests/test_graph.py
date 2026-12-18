@@ -1,6 +1,12 @@
+import json
+from collections.abc import Iterator
+from dataclasses import asdict
+from pathlib import Path
 from typing import cast
 from unittest.mock import MagicMock
 
+import duckdb
+import pytest
 from openhound.core.models.entries_dataclass import EdgePath
 from openhound.core.models.entries_dataclass import Node as BaseNode
 
@@ -111,3 +117,99 @@ def test_matched_name_edges_resolve_after_uppercasing_name():
     lookup.accounts_by_name.assert_called_once_with("alice")
     assert len(matched_edges) == 1
     assert matched_edges[0].kind == ek.MATCHED_NAME
+
+
+@pytest.fixture
+def full_name_connection() -> Iterator[duckdb.DuckDBPyConnection]:
+    with duckdb.connect(":memory:") as connection:
+        connection.execute("CREATE SCHEMA jamf")
+        connection.execute("CREATE TABLE jamf.tenant (id VARCHAR)")
+        connection.execute("INSERT INTO jamf.tenant VALUES (?)", [TENANT_ID])
+        connection.execute(
+            "CREATE TABLE jamf.account_details "
+            "(id INTEGER, full_name VARCHAR, name VARCHAR, email VARCHAR)"
+        )
+        yield connection
+
+
+@pytest.mark.parametrize(
+    ("user_full_name", "account_full_name", "matches"),
+    [
+        ("James Bird", "James Bird", True),
+        ("James Bird", "James Bird local account", True),
+        ("James Bird 2nd computer", "James Bird", True),
+        ("James O'Bird", "James O'Bird local account", True),
+        ("James Bird", "James Birdington 2", False),
+        ("James Bird", "NotJames Bird local account", False),
+        ("Dr James Bird local", "James Bird", False),
+        ("Rick Sanchez", "Steffany Rick Sanchez", False),
+        ("Rick Sanchez", "Steffany Rick Sanchez local", False),
+        ("James Bird", " James Bird local", False),
+        ("James Bird", "James Bird\tlocal", False),
+        ("James Bird", "James Bird\N{NO-BREAK SPACE}local", False),
+        ("James Bird", "james Bird local", False),
+        ("James Bird", None, False),
+        (" James Bird", "", False),
+        ("  James Bird", " ", False),
+        ("", " James Bird", False),
+        (" ", "  James Bird", False),
+    ],
+)
+def test_accounts_by_full_name_requires_exact_or_space_delimited_prefix(
+    full_name_connection, user_full_name, account_full_name, matches
+):
+    full_name_connection.execute(
+        "INSERT INTO jamf.account_details (id, full_name) VALUES (7, ?)",
+        [account_full_name],
+    )
+
+    lookup = JamfLookup(full_name_connection)
+    assert lookup.accounts_by_full_name(user_full_name) == ([(7,)] if matches else [])
+
+
+def test_matched_full_name_edges_connect_computer_user_to_distinct_accounts(
+    full_name_connection,
+):
+    full_name_connection.executemany(
+        "INSERT INTO jamf.account_details VALUES (?, ?, ?, ?)",
+        [
+            (7, "James Bird", "local.james", "local@example.com"),
+            (7, "James Bird", "local.james", "local@example.com"),
+            (8, "James Bird local account", "admin.james", "admin@example.com"),
+            (9, "James Birdington 2", "another.james", "another@example.com"),
+        ],
+    )
+    user = User(
+        id=9,
+        name="computer.james",
+        full_name="James Bird",
+        email="computer@example.com",
+        phone_number="555-0100",
+    )
+    user._lookup = JamfLookup(full_name_connection)
+
+    edges = [asdict(edge) for edge in user.edges]
+
+    assert user.as_node.kinds == [nk.USER]
+    assert len(edges) == 2
+    for edge in edges:
+        assert edge["kind"] == "jamf_MatchedFullName"
+        assert edge["start"] == {"match_by": "id", "value": user.as_node.id}
+        assert edge["end"]["match_by"] == "id"
+        assert edge["properties"]["traversable"] is True
+    assert {edge["end"]["value"] for edge in edges} == {
+        JAMFNode.guid(str(account_id), nk.ACCOUNT, TENANT_ID) for account_id in (7, 8)
+    }
+
+
+def test_matched_full_name_edge_is_registered_as_traversable():
+    schema_file = Path(__file__).parents[1] / "extension" / "schema.json"
+    schema = json.loads(schema_file.read_text())
+    relationships = [
+        kind
+        for kind in schema["relationship_kinds"]
+        if kind["name"] == ek.MATCHED_FULL_NAME
+    ]
+
+    assert len(relationships) == 1
+    assert relationships[0]["is_traversable"] is True

@@ -28,6 +28,7 @@ UPDATE_SELF_AND_ASSIGN_ROLES = "jamf_Update_Self_and_Assign_Roles"
 UPDATE_SSO_SETTINGS = "jamf_Update_SSO_Settings"
 MATCHED_EMAIL = "jamf_MatchedEmail"
 MATCHED_NAME = "jamf_MatchedName"
+MATCHED_FULL_NAME = "jamf_MatchedFullName"
 AZ_MATCHED_EMAIL = "jamf_AZMatchedEmail"
 
 LDAP_MATCH = "jamf_LDAPMatch"

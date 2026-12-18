@@ -2,7 +2,7 @@
   "schema": {
     "name": "SOJamf",
     "display_name": "Jamf Extension (by SpecterOps)",
-    "version": "v1.1.5",
+    "version": "v1.1.6",
     "namespace": "jamf"
   },
   "node_kinds": [
