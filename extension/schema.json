@@ -232,11 +232,6 @@
       "is_traversable": true
     },
     {
-      "name": "jamf_MatchedFullName",
-      "description": "Represents an identity correlation where the Jamf computer user's full name matches or partially matches the Jamf account's full name.",
-      "is_traversable": true
-    },
-    {
       "name": "jamf_Update_Recurring_Scripts",
       "description": "Represents a code execution path where the source has 'Update Scripts' JSSObject permission and there are scripts configured to run repeatedly on target computers via enabled policies allowing code execution.",
       "is_traversable": true
